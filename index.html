@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#060A16">
+<title>Treinos</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Treinos">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#060A16;color:#EEF2FC;font:17px/1.45 system-ui,-apple-system,sans-serif;display:grid;place-items:center;padding:24px}
+form{width:100%;max-width:360px}img{display:block;width:72px;height:72px;border-radius:18px;margin:0 0 28px}h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:0 0 8px}p{margin:0 0 22px;color:#9DA9C6}
+.c{position:relative}input{width:100%;height:58px;padding:0 92px 0 18px;border:1px solid #2C3A60;border-radius:16px;background:#0E1528;color:inherit;font:inherit}input:focus{outline:2px solid #3F83FF;outline-offset:1px}
+.v{position:absolute;right:6px;top:7px;height:44px;padding:0 12px;border:0;background:none;color:#A9C6FF;font:inherit;font-size:15px}
+.e{width:100%;height:60px;margin-top:14px;border:0;border-radius:18px;background:linear-gradient(180deg,#FF8370,#FF6450);color:#1B0703;font:inherit;font-size:19px;font-weight:700}.e:disabled{opacity:.6}
+#m{min-height:26px;margin:14px 0 0;color:#FF8F7F}
+</style>
+</head>
+<body>
+<form id="f"><img src="icones/icone-192.png" alt=""><h1>Digite a senha</h1><p>Só na primeira vez neste aparelho.</p>
+<div class="c"><input id="s" type="password" aria-label="Senha" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" class="v" id="v">Mostrar</button></div>
+<button class="e" id="e">Entrar</button><p id="m" role="status"></p></form>
+<script>
+
+const banco = () => new Promise((ok, no) => { const r = indexedDB.open('treinos-chave', 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const lerChave = async () => { const b = await banco(); return new Promise((ok, no) => { const r = b.transaction('c').objectStore('c').get('k'); r.onsuccess = () => { b.close(); ok(r.result); }; r.onerror = () => no(r.error); }); };
+const guardarChave = async (k) => { const b = await banco(); return new Promise((ok, no) => { const t = b.transaction('c', 'readwrite'); t.objectStore('c').put(k, 'k'); t.oncomplete = () => { b.close(); ok(); }; t.onerror = () => no(t.error); }); };
+async function abrir(dados, chave) {
+  const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: dados.slice(16, 28) }, chave, dados.slice(28));
+  const n = new DataView(claro).getUint32(0, true), lista = JSON.parse(new TextDecoder().decode(new Uint8Array(claro, 4, n)));
+  let p = 4 + n; return lista.map((a) => { const b = claro.slice(p, p + a.s); p += a.s; return { n: a.n, t: a.t, b }; });
+}
+async function instalar(arquivos, nome) {
+  const c = await caches.open(nome), base = new URL('./', location.href);
+  // A página principal entra por último: só abre o app se todo o resto já estiver guardado.
+  for (const a of [...arquivos.filter((x) => x.n !== 'index.html'), arquivos.find((x) => x.n === 'index.html')]) await c.put(new URL('app/' + a.n, base), new Response(a.b, { headers: { 'Content-Type': a.t } }));
+}
+const $ = (i) => document.getElementById(i), limpar = (s) => s.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
+const pronto = (async () => {
+  if (!('serviceWorker' in navigator) || !window.crypto || !crypto.subtle) throw new Error('aparelho');
+  await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  const r = await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise((ok) => { navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }); setTimeout(ok, 4000); });
+  return r;
+})();
+pronto.catch(() => {});
+$('v').onclick = () => { const a = $('s').type === 'password'; $('s').type = a ? 'text' : 'password'; $('v').textContent = a ? 'Esconder' : 'Mostrar'; };
+$('f').onsubmit = async (ev) => {
+  ev.preventDefault(); const senha = limpar($('s').value); if (!senha) { $('s').focus(); return; }
+  $('e').disabled = true; $('m').textContent = 'Abrindo…'; let fase = 'rede';
+  try {
+    const r = await pronto, resp = await fetch('d.bin'); if (!resp.ok) throw new Error('rede');
+    const dados = await resp.arrayBuffer(), base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+    const chave = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: dados.slice(0, 16), iterations: 1000000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    fase = 'senha'; const arquivos = await abrir(dados, chave); fase = 'guardar';
+    await guardarChave(chave);
+    const nome = await new Promise((ok, no) => { const c = new MessageChannel(); c.port1.onmessage = (e) => ok(e.data); (navigator.serviceWorker.controller || r.active).postMessage('versao', [c.port2]); setTimeout(() => no(new Error('vigia')), 5000); });
+    await instalar(arquivos, nome); location.reload();
+  } catch (e) {
+    $('e').disabled = false;
+    $('m').textContent = fase === 'senha' ? 'Senha errada. Confira e tente de novo.' : e.message === 'aparelho' ? 'Este navegador não consegue abrir. Use o Safari.' : fase === 'guardar' ? 'A senha está certa, mas não consegui guardar o app. Feche e abra de novo.' : 'Não consegui baixar o app. Confira a internet.';
+  }
+};
+</script>
+</body>
+</html>
