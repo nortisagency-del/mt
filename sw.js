@@ -1,4 +1,4 @@
-const V = '2f20b5d644cd', APP = 'treinos-app-' + V, CASCA = 'treinos-casca-' + V;
+const V = 'f893c93f9ec9', APP = 'treinos-app-' + V, CASCA = 'treinos-casca-' + V;
 const FORA = ['./', 'd.bin', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
 
 const banco = () => new Promise((ok, no) => { const r = indexedDB.open('treinos-chave', 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
